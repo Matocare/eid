@@ -1,0 +1,46 @@
+MatoCare eID
+Copyright (c) 2026 MatoCare. MIT licence, see LICENSE.
+
+The name MatoCare and the logo in packaging/icon.png are not covered by that licence.
+
+
+ebfe/scard  (https://github.com/ebfe/scard)
+
+The directory internal/pcsc is made from this package, at commit
+7af069cabc25c2ba8051ea6216c0eb0d376f95fb, and changed. BSD 2-Clause licence. Its copyright notice
+and conditions are in internal/pcsc/LICENSE-scard.
+
+
+BeIDConnect  (https://github.com/Fedict/fts-beidconnect)
+
+The commands that read the card in internal/card are written new. The facts behind them (the
+places of the files on the card, the command that reads a block and its last answers, and the
+short waits between commands) come from the source of BeIDConnect. Its licence:
+
+    The MIT License
+
+    Copyright (c) 2020 Zetes NV/SA
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.
+
+
+eID middleware  (https://github.com/Fedict/eid-mw)
+
+Read for facts only (the number of the eID application, the size of a block, the reader of Windows
+Hello). No code of it is here.
