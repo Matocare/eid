@@ -55,6 +55,13 @@ jobs:
           name: windows-unsigned
           path: dist/*.exe
           if-no-files-found: error
+      - run: ./scripts/check-windows.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-pictures
+          path: dist/pictures/*.png
 
   macos:
     runs-on: macos-latest
@@ -80,3 +87,9 @@ jobs:
           path: dist/matocare-eid-macos.zip
           if-no-files-found: error
       - run: ./scripts/check-macos.sh
+      - run: ./scripts/picture-macos.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-pictures
+          path: dist/pictures/*.png

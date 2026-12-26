@@ -66,6 +66,7 @@ go test -race ./...            # with a made-up reader and card, on every system
 ./scripts/build-macos.sh       # on a Mac with Xcode's command-line tools
 ./scripts/check-macos.sh       # the signature, and a start through a bad link
 ./scripts/build-windows.sh     # on every system
+./scripts/check-windows.ps1    # on Windows: installs, starts and removes the program
 ```
 
 The results are in `dist/`. On Linux the program builds for its tests only: it has no windows and no

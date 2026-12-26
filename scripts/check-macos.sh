@@ -18,12 +18,17 @@ for arch in x86_64 arm64; do
 	otool -arch $arch -l "$program" | grep -A 4 LC_BUILD_VERSION
 done
 
-# "open -W" waits until the app has ended. An app that shows a window does not end.
+# "open -W" waits until the app has ended. An app that shows a window does not end. When the app
+# ends very fast, "open" cannot find it any more and says so; the look at the processes decides.
 open -W -a "$app" "matocare-eid:read?h=nowhere&k=bad" &
 opened=$!
 for second in $(seq 1 30); do
 	if ! kill -0 $opened 2>/dev/null; then
 		wait $opened
+		if pgrep -x matocare-eid; then
+			echo "A bad link: the app is still at work."
+			exit 1
+		fi
 		echo "A bad link: the app ended by itself after about $second seconds."
 		exit 0
 	fi
