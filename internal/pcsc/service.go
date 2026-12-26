@@ -78,8 +78,10 @@ func (s Service) Connect(reader string, start card.Start) (card.Card, error) {
 	return &connection{service: service, card: opened, protocol: protocol, plain: s.Plain}, nil
 }
 
-// shared asks for the protocol of every Belgian eID first. Another card can need the other one; its
-// answers then tell what it is.
+// shared asks for T=0 alone first, the protocol of every Belgian eID. To ask for both protocols at once
+// fails with an eID that stays in the reader: macOS on an Apple chip then said each time that the card
+// is silent (80100066), and read the same card with T=0 alone. Another card can need the other
+// protocol; its answers then tell what it is.
 func shared(service handle, reader string) (handle, uint32, error) {
 	opened, protocol, err := connect(service, reader, shareShared, protocolT0)
 	if errors.Is(err, protocolMismatch) {
