@@ -18,16 +18,31 @@ type Error uint32
 
 func (e Error) Error() string { return fmt.Sprintf("smart-card service: %08x", uint32(e)) }
 
+// Is gives the code of a card that another program holds its name in package card.
+func (e Error) Is(target error) bool {
+	return e == sharingViolation && target == card.ErrBusy
+}
+
 const (
 	success = 0
 
 	scopeSystem = 2
 	shareShared = 2
-	leaveCard   = 0
+	shareDirect = 3 // the reader, also when the card in it is silent
 
-	protocolT0  = 1
-	protocolT1  = 2
-	protocolAny = protocolT0 | protocolT1
+	leaveCard   = 0
+	resetCard   = 1
+	unpowerCard = 2
+
+	protocolNone = 0
+	protocolT0   = 1
+	protocolT1   = 2
+	protocolAny  = protocolT0 | protocolT1
+
+	sharingViolation Error = 0x8010000B
+	noSmartCard      Error = 0x8010000C
+	protocolMismatch Error = 0x8010000F
+	removedCard      Error = 0x80100069
 
 	statePresent = 0x20
 
@@ -48,6 +63,9 @@ func ignored(reader string) bool {
 }
 
 // Service is the smart-card service of the operating system.
-type Service struct{}
+type Service struct {
+	// Plain leaves out all recovery, for a check that shows what the recovery changes.
+	Plain bool
+}
 
 var _ card.Service = Service{}

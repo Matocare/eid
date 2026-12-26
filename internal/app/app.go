@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -27,6 +28,7 @@ type Timing struct {
 	Look    time.Duration // between two looks at the readers
 	Repeat  time.Duration // of a state that does not change, to hear that the read is cancelled
 	Retry   time.Duration // after a request without an answer
+	Recover time.Duration // no new try with a card that has given trouble for this long
 }
 
 // Normal are the times for a person at a desk.
@@ -36,6 +38,7 @@ var Normal = Timing{
 	Look:    400 * time.Millisecond,
 	Repeat:  5 * time.Second,
 	Retry:   time.Second,
+	Recover: 6 * time.Second,
 }
 
 // Program is what one read needs from the computer.
@@ -45,6 +48,7 @@ type Program struct {
 	Transport http.RoundTripper
 	Dir       string // for the small files of package local
 	Timing    Timing
+	Plain     bool // no recovery of a card that gives trouble, for package check
 }
 
 const tries = 3
@@ -53,6 +57,7 @@ var (
 	errNotAllowed = errors.New("the practice may not read cards on this computer")
 	errNoCard     = errors.New("no card came in time")
 	errCard       = errors.New("the card was not read")
+	errBusy       = fmt.Errorf("%w: another program holds it", errCard)
 )
 
 type read struct {
@@ -162,12 +167,16 @@ func (r *read) ask(ctx context.Context, practice string) (bool, error) {
 
 func (r *read) waitForCard(ctx context.Context) error {
 	other := map[string]bool{} // readers with a card that is not a Belgian eID
-	failures := 0
+	var trouble troubles
 	for time.Now().Before(r.until) {
 		readers := r.readers()
 		reader, found := nextCard(readers, other)
 		if found {
-			err := r.readCard(ctx, reader)
+			start := card.AsItIs
+			if !r.Plain {
+				start = trouble.start()
+			}
+			err := r.readCard(ctx, reader, start)
 			switch {
 			case errors.Is(err, card.ErrNotEID):
 				other[reader] = true
@@ -175,11 +184,11 @@ func (r *read) waitForCard(ctx context.Context) error {
 			case !errors.Is(err, errCard):
 				return err
 			}
-			// Another program can disturb the card for a moment.
-			if failures++; failures == tries {
+			if !trouble.another(err, r.Program) {
 				return r.finish(ctx, server.ReadFailed, errCard)
 			}
 		} else {
+			trouble = troubles{}
 			if r.last == server.Reading { // pulled out in the middle
 				return r.finish(ctx, server.ReadFailed, errCard)
 			}
@@ -200,17 +209,48 @@ func (r *read) waitForCard(ctx context.Context) error {
 	return r.finish(ctx, server.NoCard, errNoCard)
 }
 
+// troubles are the failed tries with the card that is in the reader now. A card that stays in
+// the reader can be silent: another program left it in a strange state, or it lost its power.
+type troubles struct {
+	since    time.Time
+	failures int
+}
+
+// start is stronger after each failure: as it is, then a reset, then without power for a moment.
+func (t *troubles) start() card.Start { return card.Start(t.failures) }
+
+// another counts a failed try and says whether another one has use. A card that another program
+// holds needs no reset, only a moment.
+func (t *troubles) another(err error, p *Program) bool {
+	if t.since.IsZero() {
+		t.since = time.Now()
+	}
+	if p.Plain || !errors.Is(err, errBusy) {
+		t.failures++
+	}
+	return t.failures < tries && (p.Plain || time.Since(t.since) < p.Timing.Recover)
+}
+
+// failed makes one of three errors of what the card or the service said.
+func failed(err error) error {
+	switch {
+	case errors.Is(err, card.ErrNotEID):
+		return card.ErrNotEID
+	case errors.Is(err, card.ErrBusy):
+		return errBusy
+	}
+	return errCard
+}
+
 // readCard reads the card in a reader and sends its files. errCard means: try again.
-func (r *read) readCard(ctx context.Context, reader string) error {
-	c, err := r.Cards.Connect(reader)
+func (r *read) readCard(ctx context.Context, reader string, start card.Start) error {
+	c, err := r.Cards.Connect(reader, start)
 	if err != nil {
-		return errCard
+		return failed(err)
 	}
 	defer c.Close()
-	if err := card.Recognise(c); errors.Is(err, card.ErrNotEID) {
-		return err
-	} else if err != nil {
-		return errCard
+	if err := card.Recognise(c); err != nil {
+		return failed(err)
 	}
 	if err := r.show(ctx, server.Reading); err != nil {
 		return err
@@ -220,7 +260,10 @@ func (r *read) readCard(ctx context.Context, reader string) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errCard
+		if err = failed(err); errors.Is(err, card.ErrNotEID) {
+			return errCard // it was one a moment ago
+		}
+		return err
 	}
 	defer files.Wipe()
 	err = r.retry(ctx, func() error { return r.server.Send(ctx, files) })

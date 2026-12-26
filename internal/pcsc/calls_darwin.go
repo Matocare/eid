@@ -64,16 +64,22 @@ func readerState(service handle, reader string) (uint32, error) {
 	return uint32(event), check(uint32(r))
 }
 
-func connect(service handle, reader string) (handle, uint32, error) {
+func connect(service handle, reader string, share, protocols uint32) (handle, uint32, error) {
 	name := C.CString(reader)
 	defer C.free(unsafe.Pointer(name))
 	var card C.SCARDHANDLE
 	var protocol C.uint32_t
-	r := C.SCardConnect(C.SCARDCONTEXT(service), name, shareShared, protocolAny, &card, &protocol)
+	r := C.SCardConnect(C.SCARDCONTEXT(service), name, C.uint32_t(share), C.uint32_t(protocols), &card, &protocol)
 	return handle(card), uint32(protocol), check(uint32(r))
 }
 
-func disconnect(card handle) { C.SCardDisconnect(C.SCARDHANDLE(card), leaveCard) }
+func reconnect(card handle, protocols, how uint32) (uint32, error) {
+	var protocol C.uint32_t
+	r := C.SCardReconnect(C.SCARDHANDLE(card), shareShared, C.uint32_t(protocols), C.uint32_t(how), &protocol)
+	return uint32(protocol), check(uint32(r))
+}
+
+func disconnect(card handle, how uint32) { C.SCardDisconnect(C.SCARDHANDLE(card), C.uint32_t(how)) }
 
 func begin(card handle) error {
 	return check(uint32(C.SCardBeginTransaction(C.SCARDHANDLE(card))))

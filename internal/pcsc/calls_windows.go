@@ -18,6 +18,7 @@ var (
 	procListReaders      = winscard.NewProc("SCardListReadersW")
 	procGetStatusChange  = winscard.NewProc("SCardGetStatusChangeW")
 	procConnect          = winscard.NewProc("SCardConnectW")
+	procReconnect        = winscard.NewProc("SCardReconnect")
 	procDisconnect       = winscard.NewProc("SCardDisconnect")
 	procBeginTransaction = winscard.NewProc("SCardBeginTransaction")
 	procEndTransaction   = winscard.NewProc("SCardEndTransaction")
@@ -79,15 +80,22 @@ func readerState(service handle, reader string) (uint32, error) {
 	return state.eventState, check(uint32(r))
 }
 
-func connect(service handle, reader string) (handle, uint32, error) {
+func connect(service handle, reader string, share, protocols uint32) (handle, uint32, error) {
 	var card handle
 	var protocol uint32
-	r, _, _ := procConnect.Call(uintptr(service), uintptr(unsafe.Pointer(win.Text(reader))), shareShared,
-		protocolAny, uintptr(unsafe.Pointer(&card)), uintptr(unsafe.Pointer(&protocol)))
+	r, _, _ := procConnect.Call(uintptr(service), uintptr(unsafe.Pointer(win.Text(reader))), uintptr(share),
+		uintptr(protocols), uintptr(unsafe.Pointer(&card)), uintptr(unsafe.Pointer(&protocol)))
 	return card, protocol, check(uint32(r))
 }
 
-func disconnect(card handle) { procDisconnect.Call(uintptr(card), leaveCard) }
+func reconnect(card handle, protocols, how uint32) (uint32, error) {
+	var protocol uint32
+	r, _, _ := procReconnect.Call(uintptr(card), shareShared, uintptr(protocols), uintptr(how),
+		uintptr(unsafe.Pointer(&protocol)))
+	return protocol, check(uint32(r))
+}
+
+func disconnect(card handle, how uint32) { procDisconnect.Call(uintptr(card), uintptr(how)) }
 
 func begin(card handle) error {
 	r, _, _ := procBeginTransaction.Call(uintptr(card))

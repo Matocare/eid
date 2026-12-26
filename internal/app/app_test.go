@@ -96,6 +96,11 @@ type fakeCards struct {
 	files     map[uint16][]byte
 	tellsRest bool // answers 6Cxx for the last block, as some cards do
 	pullAfter int  // blocks until the card is pulled out; 0: never
+	silent    bool // answers nothing until a start of at least this strength
+	helps     card.Start
+	other     bool // not a Belgian eID
+	busy      int  // connections that another program prevents
+	starts    []card.Start
 	connects  int
 	blocks    int
 	selected  uint16
@@ -116,10 +121,17 @@ func (f *fakeCards) Readers() ([]card.Reader, error) {
 	return []card.Reader{{Name: "Made-up reader", HasCard: f.inserted}}, nil
 }
 
-func (f *fakeCards) Connect(string) (card.Card, error) {
+func (f *fakeCards) Connect(_ string, start card.Start) (card.Card, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.connects++
+	f.starts = append(f.starts, start)
+	if f.connects <= f.busy {
+		return nil, card.ErrBusy
+	}
+	if start >= f.helps {
+		f.silent = false
+	}
 	return f, nil
 }
 
@@ -130,10 +142,12 @@ func (f *fakeCards) Close()       {}
 func (f *fakeCards) Transmit(c []byte) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !f.inserted {
-		return nil, errors.New("no card")
+	if !f.inserted || f.silent {
+		return nil, errors.New("no answer")
 	}
 	switch {
+	case f.other:
+		return []byte{0x6A, 0x82}, nil
 	case c[1] == 0xA4 && c[2] == 0x04:
 		return []byte{0x90, 0x00}, nil
 	case c[1] == 0xA4:
@@ -216,6 +230,7 @@ func setUp(t *testing.T) bench {
 		Timing: Timing{
 			KeyLife: 10 * time.Second, Wait: 5 * time.Second,
 			Look: 5 * time.Millisecond, Repeat: 20 * time.Millisecond, Retry: time.Millisecond,
+			Recover: 50 * time.Millisecond,
 		},
 	}
 	return b
@@ -365,6 +380,66 @@ func TestACardPulledOutFails(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 	b.expect(t, false, server.Waiting, server.Reading, server.ReadFailed)
+}
+
+func TestASilentCardIsStartedAgain(t *testing.T) {
+	const never = card.PowerOff + 1
+	for name, c := range map[string]struct {
+		helps  card.Start
+		starts []card.Start
+		sent   bool
+		states []server.State
+	}{
+		"a reset helps": {card.Reset, []card.Start{card.AsItIs, card.Reset}, true,
+			[]server.State{server.Waiting, server.Reading}},
+		"no power for a moment helps": {card.PowerOff, []card.Start{card.AsItIs, card.Reset, card.PowerOff}, true,
+			[]server.State{server.Waiting, server.Reading}},
+		"nothing helps": {never, []card.Start{card.AsItIs, card.Reset, card.PowerOff}, false,
+			[]server.State{server.Waiting, server.ReadFailed}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := setUp(t)
+			b.cards.silent, b.cards.helps = true, c.helps
+			if err := b.Run(t.Context(), good); (err == nil) != c.sent {
+				t.Errorf("got %v", err)
+			}
+			b.expect(t, c.sent, c.states...)
+			if !slices.Equal(b.cards.starts, c.starts) {
+				t.Errorf("starts: got %v, want %v", b.cards.starts, c.starts)
+			}
+		})
+	}
+}
+
+func TestAnotherCardIsNotStartedAgain(t *testing.T) {
+	b := setUp(t)
+	b.cards.other = true
+	b.Timing.Wait = 60 * time.Millisecond
+	if err := b.Run(t.Context(), good); !errors.Is(err, errNoCard) {
+		t.Errorf("got %v", err)
+	}
+	b.expect(t, false, server.Waiting, server.NoCard)
+	if !slices.Equal(b.cards.starts, []card.Start{card.AsItIs}) {
+		t.Errorf("starts: %v", b.cards.starts)
+	}
+}
+
+func TestABusyCardGetsAMomentAndNoReset(t *testing.T) {
+	b := setUp(t)
+	b.cards.busy = 4
+	if err := b.Run(t.Context(), good); err != nil {
+		t.Errorf("got %v", err)
+	}
+	if slices.Max(b.cards.starts) != card.AsItIs {
+		t.Errorf("starts: %v", b.cards.starts)
+	}
+	// It ends in time when the other program keeps the card.
+	b = setUp(t)
+	b.cards.busy = 1 << 30
+	if err := b.Run(t.Context(), good); !errors.Is(err, errCard) {
+		t.Errorf("got %v", err)
+	}
+	b.expect(t, false, server.Waiting, server.ReadFailed)
 }
 
 func TestNoCardInTime(t *testing.T) {

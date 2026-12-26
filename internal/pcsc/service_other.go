@@ -14,4 +14,4 @@ var errNone = errors.New("no smart-card service on this system")
 func (Service) Readers() ([]card.Reader, error) { return nil, errNone }
 
 // Connect finds nothing on this system.
-func (Service) Connect(string) (card.Card, error) { return nil, errNone }
+func (Service) Connect(string, card.Start) (card.Card, error) { return nil, errNone }
