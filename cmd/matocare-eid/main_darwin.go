@@ -4,9 +4,15 @@ package main
 
 import (
 	"context"
+	"os"
 	"runtime"
+	"slices"
 	"sync"
+	"time"
 
+	"github.com/matocare/eid/internal/app"
+	"github.com/matocare/eid/internal/check"
+	"github.com/matocare/eid/internal/pcsc"
 	"github.com/matocare/eid/internal/ui"
 )
 
@@ -53,7 +59,27 @@ func (w *work) busy() bool {
 	return w.active > 0
 }
 
+// checkCard is "-check": it reads the card a few times and writes to the terminal how that went.
+func checkCard(plain bool) bool {
+	timing := app.Normal
+	timing.Wait = 15 * time.Second
+	return check.Check{
+		Cards:  pcsc.Service{Plain: plain},
+		Plain:  plain,
+		Out:    os.Stdout,
+		Timing: timing,
+		Pause:  15 * time.Second, // long enough for macOS to take the power from a card at rest
+	}.Run(context.Background())
+}
+
 func main() {
+	// macOS gives a link in another way, so arguments come from a person in a terminal only.
+	if len(os.Args) > 1 && os.Args[1] == "-check" {
+		if !checkCard(slices.Contains(os.Args[2:], "-no-reset")) {
+			os.Exit(1)
+		}
+		return
+	}
 	w := &work{}
 	ui.RunLoop(ui.Application{
 		Busy: w.busy,

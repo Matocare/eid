@@ -18,6 +18,14 @@ for arch in x86_64 arm64; do
 	otool -arch $arch -l "$program" | grep -A 4 LC_BUILD_VERSION
 done
 
+# The check in the terminal. A build machine has no reader, so it must say that and fail.
+if report=$("$program" -check); then
+	echo "The check without a reader does not fail."
+	exit 1
+fi
+echo "$report"
+echo "$report" | grep -q "readers: 0"
+
 # "open -W" waits until the app has ended. An app that shows a window does not end. When the app
 # ends very fast, "open" cannot find it any more and says so; the look at the processes decides.
 open -W -a "$app" "matocare-eid:read?h=nowhere&k=bad" &

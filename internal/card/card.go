@@ -21,8 +21,18 @@ type Reader struct {
 type Service interface {
 	// Readers lists the readers that are connected now.
 	Readers() ([]Reader, error)
-	Connect(reader string) (Card, error)
+	Connect(reader string, start Start) (Card, error)
 }
+
+// Start says how a connection finds the card.
+type Start int
+
+// Each start is stronger than the one before it.
+const (
+	AsItIs   Start = iota
+	Reset          // the card starts again; other programs that use it notice that
+	PowerOff       // the card has no power for a moment, as when a person takes it out
+)
 
 // Card is an open connection to a card.
 type Card interface {
@@ -37,6 +47,8 @@ type Card interface {
 var (
 	// ErrNotEID: the card answers, but it is not a Belgian eID.
 	ErrNotEID = errors.New("not a Belgian eID")
+	// ErrBusy: another program holds the card. It gives the card back after a moment.
+	ErrBusy = errors.New("another program holds the card")
 	// ErrRead: the card gave an answer that is not a file.
 	ErrRead = errors.New("the card was not read")
 )

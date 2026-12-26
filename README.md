@@ -56,6 +56,18 @@ Start the `.exe` once. It copies itself to `%LocalAppData%\Programs\MatoCare eID
 link for you only, without an administrator. Remove it in the list of installed apps, or with
 `matocare-eid.exe -uninstall`. `-install` installs it without a window.
 
+## When a card is not read
+
+On macOS a check in the terminal reads the card in the reader five times, as a real read does, and
+shows for each step its time and the code that it gave. It takes about a minute and a half. It
+contacts no server, and it shows and keeps nothing of the card. With `-no-reset` after `-check` it
+does the same without the new starts that the program gives a silent card. Windows does not have
+this check yet.
+
+```sh
+"/Applications/MatoCare eID.app/Contents/MacOS/matocare-eid" -check
+```
+
 ## Build and check
 
 You need [Go](https://go.dev/dl/), in the version that `go.mod` names.
@@ -81,6 +93,7 @@ The code, from the outside to the inside:
 | `internal/link`    | The check of the link, and the two addresses   |
 | `internal/server`  | The requests to the server                     |
 | `internal/card`    | The commands to the card                       |
+| `internal/check`   | The check in the terminal                      |
 | `internal/pcsc`    | The smart-card service of the operating system |
 | `internal/ui`      | The windows and their texts                    |
 | `internal/local`   | The two small files                            |
