@@ -139,6 +139,12 @@ Set-Service SCardSvr -StartupType Manual
 Start-Service SCardSvr
 Check 'the service runs' ((Get-Service SCardSvr).Status -eq 'Running')
 Test-Readers 'the service runs'
+Start-Sleep -Seconds 10
+Test-Readers 'the service runs for a while'
+Write-Host '       What the tool of Windows itself says, to compare:'
+$tool = Start-Process certutil -ArgumentList '-silent', '-scinfo' -PassThru -NoNewWindow -RedirectStandardOutput "$env:RUNNER_TEMP/scinfo.txt"
+if (-not $tool.WaitForExit(20000)) { $tool.Kill() }
+Get-Content "$env:RUNNER_TEMP/scinfo.txt" -TotalCount 8 | ForEach-Object { Write-Host "       $_" }
 
 if ($faults -gt 0) { Write-Host "$faults fault(s)"; exit 1 }
 Write-Host 'All checks passed.'

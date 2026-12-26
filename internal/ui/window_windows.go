@@ -18,7 +18,11 @@ var (
 	procSendMessage  = user32.NewProc("SendMessageW")
 	procSetWindowPos = user32.NewProc("SetWindowPos")
 
-	procUILanguage = win.DLL("kernel32.dll").NewProc("GetUserDefaultUILanguage")
+	procLoadImage = user32.NewProc("LoadImageW")
+
+	kernel32         = win.DLL("kernel32.dll")
+	procModuleHandle = kernel32.NewProc("GetModuleHandleW")
+	procUILanguage   = kernel32.NewProc("GetUserDefaultUILanguage")
 )
 
 const (
@@ -29,6 +33,12 @@ const (
 	created     = 0           // TDN_CREATED
 	timer       = 4           // TDN_TIMER
 	clickButton = 0x400 + 102 // TDM_CLICK_BUTTON
+
+	setIcon     = 0x80   // WM_SETICON
+	smallIcon   = 0      // ICON_SMALL, in the title
+	bigIcon     = 1      // ICON_BIG, in the taskbar
+	imageIcon   = 1      // IMAGE_ICON
+	sharedImage = 0x8040 // LR_SHARED and LR_DEFAULTSIZE
 
 	topmost    = ^uintptr(0) // HWND_TOPMOST
 	keepPlace  = 0x0002      // SWP_NOMOVE
@@ -54,6 +64,13 @@ func show(ctx context.Context, text, first, second string) bool {
 		switch notification {
 		case created: // the browser has the focus: put the window in front of it
 			procSetWindowPos.Call(window, topmost, 0, 0, 0, 0, keepPlace|keepSize)
+			// Without this, Windows shows a general icon and not the one in the .exe.
+			module, _, _ := procModuleHandle.Call(0)
+			icon, _, _ := procLoadImage.Call(module, uintptr(unsafe.Pointer(win.Text("APP"))), imageIcon, 0, 0, sharedImage)
+			if icon != 0 {
+				procSendMessage.Call(window, setIcon, smallIcon, icon)
+				procSendMessage.Call(window, setIcon, bigIcon, icon)
+			}
 		case timer:
 			if ctx.Err() != nil {
 				procSendMessage.Call(window, clickButton, last, 0)
